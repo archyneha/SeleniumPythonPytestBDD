@@ -1,0 +1,31 @@
+# EventHub UI tests — Selenium + Python + pytest-bdd
+
+## Setup
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # then fill in EVENTHUB_USERNAME / EVENTHUB_PASSWORD
+```
+Chrome must be installed; Selenium Manager downloads the matching driver automatically.
+
+## Run
+```bash
+pytest                       # headed Chrome
+pytest --headless            # headless
+pytest --browser firefox     # chrome | firefox | edge
+pytest -m smoke              # by tag: smoke | login | events | bookings | negative
+```
+HTML report: `reports/report.html` (failure screenshots embedded). Step-failure screenshots: `reports/screenshots/`.
+
+## Layout
+```
+src/
+  features/                     Gherkin: login, events, bookings
+  step_defs/                    Step definitions (one test_*.py per feature)
+  step_defs/conftest.py         Shared steps (login page, logged-in user, title)
+  pages/                        Page objects (BasePage holds waits/retries, Header = nav bar)
+  config/settings.py            Settings from .env / environment
+  utils/driver_factory.py       Browser creation
+conftest.py                     Fixtures, CLI options, screenshot hooks
+pytest.ini                      Adds src/ to the import path
+```
