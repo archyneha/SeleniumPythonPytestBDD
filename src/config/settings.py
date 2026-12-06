@@ -20,3 +20,5 @@ HEADLESS = _bool(os.getenv("HEADLESS", "false"))
 EXPLICIT_WAIT = int(os.getenv("EXPLICIT_WAIT", "15"))
 PAGE_LOAD_TIMEOUT = int(os.getenv("PAGE_LOAD_TIMEOUT", "60"))
 SCREENSHOT_DIR = ROOT_DIR / "reports" / "screenshots"
+LOG_DIR = ROOT_DIR / "logs"
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()

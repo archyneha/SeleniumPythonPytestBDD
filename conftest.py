@@ -5,6 +5,9 @@ import pytest
 
 from config import settings
 from utils.driver_factory import create_driver
+from utils.log_manager import LogManager
+
+log = LogManager.get_logger("tests")
 
 
 # Predefined pytest hook: pytest calls it once at startup so we can register custom
@@ -49,11 +52,22 @@ def _save_screenshot(item, label: str):
     return path
 
 
+# Predefined pytest-bdd hooks: mark where each scenario starts and ends in the log.
+def pytest_bdd_before_scenario(request, feature, scenario):
+    log.info("===== START scenario: %s (feature: %s) =====", scenario.name, feature.name)
+
+
+def pytest_bdd_after_scenario(request, feature, scenario):
+    log.info("===== END scenario: %s =====", scenario.name)
+
+
 # Predefined pytest-bdd hook: called automatically when a Given/When/Then step raises
 # an exception. Saves a PNG screenshot to reports/screenshots/ while the browser is still open.
 def pytest_bdd_step_error(request, feature, scenario, step, step_func, step_func_args, exception):
+    log.error("Step failed: '%s' in scenario '%s': %s", step.name, scenario.name, exception)
     path = _save_screenshot(request.node, "step_failed")
     if path:
+        log.info("Screenshot saved: %s", path)
         print(f"\nStep failed: '{step.name}' — screenshot: {path}")
 
 

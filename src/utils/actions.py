@@ -14,12 +14,14 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from config import settings
+from utils.log_manager import LogManager
 
 
 class Actions:
     def __init__(self, driver, timeout=settings.EXPLICIT_WAIT):
         self.driver = driver
         self.timeout = timeout
+        self.log = LogManager.get_logger("actions")
         self.wait = WebDriverWait(driver, timeout, poll_frequency=0.25,
                                   ignored_exceptions=[StaleElementReferenceException])
 
@@ -138,17 +140,24 @@ class Actions:
     # ==================== click / type ====================
     def click(self, locator):
         """Scroll to the element and click it. Uses a JS click if something covers it."""
-        for _ in range(3):  # retry if the page re-renders the element
+        self.log.info("Click: %s", locator)
+        for attempt in range(1, 4):  # retry if the page re-renders the element
             try:
                 element = self.wait_for_clickable(locator)
                 self.scroll_to(element)
                 element.click()
                 return
             except ElementClickInterceptedException:
+                self.log.warning("Click intercepted on %s, falling back to JS click", locator)
                 self.js_click(self.find(locator))
                 return
             except StaleElementReferenceException:
+                self.log.warning("Stale element on %s (attempt %d/3), retrying", locator, attempt)
                 continue
+            except TimeoutException:
+                self.log.error("Click failed, element not clickable: %s", locator)
+                raise
+        self.log.error("Could not click %s after 3 attempts", locator)
         raise AssertionError(f"Could not click {locator}")
 
     def type(self, locator, text):
@@ -206,9 +215,11 @@ class Actions:
         ActionChains(self.driver).move_to_element(self.find(locator)).perform()
 
     def double_click(self, locator):
+        self.log.info("Double-click: %s", locator)
         ActionChains(self.driver).double_click(self.find(locator)).perform()
 
     def right_click(self, locator):
+        self.log.info("Right-click: %s", locator)
         ActionChains(self.driver).context_click(self.find(locator)).perform()
 
     def drag_and_drop(self, source, target):
@@ -253,6 +264,7 @@ class Actions:
         self.execute_js("window.scrollTo(0, document.body.scrollHeight);")
 
     def js_click(self, element):
+        self.log.info("JS click: <%s> %r", element.tag_name, element.text.strip()[:50])
         self.execute_js("arguments[0].click();", element)
 
     # ==================== frames / windows ====================

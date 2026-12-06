@@ -17,6 +17,8 @@ pytest -m smoke              # by tag: smoke | login | events | bookings | negat
 ```
 HTML report: `reports/report.html` (failure screenshots embedded). Step-failure screenshots: `reports/screenshots/`.
 
+Logs: every click and scenario start/end is logged to the console and appended to `logs/test_execution.log` (level via `LOG_LEVEL` in `.env`, default `INFO`). pytest captures console output; add `-s` to see it live.
+
 ## Layout
 ```
 src/
@@ -26,6 +28,7 @@ src/
   pages/                        Page objects (BasePage holds waits/retries, Header = nav bar)
   config/settings.py            Settings from .env / environment
   utils/driver_factory.py       Browser creation
+  utils/log_manager.py          LogManager singleton (console + logs/test_execution.log)
 conftest.py                     Fixtures, CLI options, screenshot hooks
 pytest.ini                      Adds src/ to the import path
 ```
