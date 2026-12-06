@@ -89,24 +89,3 @@ One-time setup:
 
 The agent needs Python 3 and Chrome (and Firefox/Edge for those browsers). The pipelines put
 `/Library/Frameworks/Python.framework/Versions/3.13/bin` and Homebrew paths on `PATH`; adjust for your agent.
-
-## CD (continuous delivery)
-
-This repo holds tests, not the app, so "delivery" means acting as the **quality gate** that decides
-whether an app version moves to the next environment.
-
-### Release gate (`jenkins/pipelines/release-gate.groovy` → `eventhub-bdd-release-gate`)
-Promotes one app version through the environments, with the tests deciding at each step:
-
-```
-Deploy QA → full regression → [approval] → Deploy Staging → smoke → [approval] → Deploy Production → smoke
-                                                                                       └─ fails → roll back
-```
-
-- **Started by** the app's build pipeline (`build job: 'eventhub-bdd-release-gate', parameters: [string(name: 'APP_VERSION', value: '1.4.0')]`) or by hand with *Build with Parameters*.
-- **Deploying** is delegated to the app's own deploy job (`DEPLOY_JOB`, called with `APP_VERSION` and `TARGET_ENV`). Left empty, the gate tests the environments as they are, which is how it runs against the public EventHub site.
-- **Approvals** wait up to a day without holding an executor (`agent none`); `APPROVERS` limits who can approve.
-- **Rollback**: if production smoke fails and `ROLLBACK_VERSION` is set, the previous version is redeployed.
-- Production runs only `@smoke` scenarios, which only read pages, so they never create data there.
-- Each environment has its own credential ID (the `CREDENTIALS` map at the top of the file); all point to `eventhub-test-user` for now.
-- One release at a time: a newer build queues until the current one finishes. Needs the **Pipeline: Input Step** plugin (part of the standard Pipeline plugins).
