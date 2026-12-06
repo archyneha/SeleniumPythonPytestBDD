@@ -87,3 +87,29 @@ One-time setup:
 
 The agent needs Python 3 and Chrome (and Firefox/Edge for those browsers). The pipelines put
 `/Library/Frameworks/Python.framework/Versions/3.13/bin` and Homebrew paths on `PATH`; adjust for your agent.
+
+## Docker
+
+The image (`Dockerfile`) has Python 3.13, Google Chrome, Firefox ESR, their drivers and the suite's
+dependencies, so every machine runs the tests with the same versions. Requires Docker Desktop (Compose v2.24+).
+
+```bash
+docker compose build                                # build / refresh the image
+docker compose run --rm tests                       # whole suite, headless Chrome
+docker compose run --rm tests -m smoke -n 2         # extra args go straight to pytest
+BROWSER=firefox docker compose run --rm tests       # chrome | firefox (Edge is not in the image)
+```
+
+- Credentials come from your `.env` at run time (or `-e EVENTHUB_USERNAME -e EVENTHUB_PASSWORD` in CI); they are never baked into the image.
+- Always headless (no screen in a container). To watch the browser while debugging, run `pytest` locally as usual.
+- Reports, screenshots and logs are written to `./reports` and `./logs` on your machine.
+- Each container is capped at `TEST_CPUS` (default 2) and `TEST_MEMORY` (default `3g`), so several runs at once can't starve each other.
+- Google Chrome has no arm64 Linux build, so on Apple Silicon the image runs under amd64 emulation: it works, but more slowly.
+
+### Jenkins (Docker pipelines)
+`jenkins/pipelines/smoke-docker.groovy` and `regression-docker.groovy` become jobs `eventhub-bdd-smoke-docker` and
+`eventhub-bdd-regression-docker`. They run the same tests inside the container, so the agent needs only Docker
+(no Python or Chrome); no extra Jenkins plugin is needed. Unlike the non-Docker jobs they **allow concurrent builds**:
+each build gets its own workspace, Compose project (`COMPOSE_PROJECT_NAME`) and CPU/memory share.
+They have no triggers, so commits and the nightly run don't execute twice; to switch over, move the
+`pollSCM` / `cron` trigger into the Docker file and delete the non-Docker one.

@@ -2,6 +2,9 @@
 // Fast feedback: @smoke scenarios, headless Chrome, in parallel.
 // Picked up automatically by the seed job -> job "eventhub-bdd-smoke".
 
+// Branch to test. To run another branch once: open a build -> Replay -> change this value -> Run.
+def BRANCH = 'develop'
+
 pipeline {
     agent any
 
@@ -10,6 +13,7 @@ pipeline {
     }
 
     options {
+        skipDefaultCheckout() // the Checkout stage below does it, using BRANCH
         timestamps()
         timeout(time: 30, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '10'))
@@ -27,6 +31,16 @@ pipeline {
     }
 
     stages {
+        stage('Checkout') {
+            steps {
+                // Same repo and credentials as the job; only the branch comes from BRANCH above.
+                checkout([$class: 'GitSCM',
+                          branches: [[name: "*/${BRANCH}"]],
+                          userRemoteConfigs: scm.userRemoteConfigs])
+                echo "Testing branch: ${BRANCH}"
+            }
+        }
+
         stage('Install') {
             steps {
                 sh '''

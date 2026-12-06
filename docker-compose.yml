@@ -1,0 +1,26 @@
+# Run the suite in a container (see Dockerfile).
+#
+#   docker compose build                                   # build / refresh the image
+#   docker compose run --rm tests                          # whole suite, headless Chrome
+#   docker compose run --rm tests -m smoke -n 2            # extra args go straight to pytest
+#   BROWSER=firefox docker compose run --rm tests          # chrome | firefox
+#
+# Reports, screenshots and logs land in ./reports and ./logs on your machine.
+services:
+  tests:
+    build: .
+    image: eventhub-bdd-tests:local # one shared image, also used by concurrent Jenkins builds
+    platform: linux/amd64 # Google Chrome has no arm64 Linux build
+    env_file:
+      - path: .env # local runs: EVENTHUB_USERNAME / EVENTHUB_PASSWORD (never baked into the image)
+        required: false # CI has no .env: it passes credentials with `-e` instead
+    environment:
+      HEADLESS: 'true' # overrides .env: there is no screen in a container
+      BROWSER: ${BROWSER:-chrome}
+    shm_size: 2gb # Chrome needs more shared memory than Docker's 64 MB default
+    # Per-container limits, so several runs at once can't starve each other.
+    cpus: ${TEST_CPUS:-2}
+    mem_limit: ${TEST_MEMORY:-3g}
+    volumes:
+      - ./reports:/app/reports
+      - ./logs:/app/logs
