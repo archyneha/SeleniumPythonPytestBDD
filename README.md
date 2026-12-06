@@ -72,7 +72,8 @@ Each build publishes **Test Results** (JUnit: per-scenario results and trend gra
 
 The **seed job** (`jenkins/seed/Jenkinsfile` + `jenkins/seed/jobs.groovy`) polls Git every 2 minutes and keeps
 the jobs in sync: add a file → job created and built once (so its triggers register); edit → picked up from Git;
-delete → job deleted. Generated jobs track the same branch as the seed job.
+delete → job deleted. Only the `develop` branch is built: generated jobs always track `develop`, and the
+seed job fails if it is pointed at any other branch.
 
 One-time setup:
 1. Plugins: **Pipeline**, **Git**, **Job DSL**, **Credentials Binding**, **JUnit**, **Timestamper**.
@@ -81,7 +82,7 @@ One-time setup:
 3. Credentials (the CI vault): *Manage Jenkins → Credentials → System → Global → Add* →
    **Username with password**, ID `eventhub-test-user`. The pipelines bind it to `EVENTHUB_USERNAME` / `EVENTHUB_PASSWORD`.
 4. Create the seed job: *New Item → `eventhub-bdd-seed` → Pipeline* → *Pipeline script from SCM* → Git →
-   `https://github.com/archyneha/SeleniumPythonPytestBDD.git`, branch `*/main` (or `*/develop`),
+   `https://github.com/archyneha/SeleniumPythonPytestBDD.git`, branch `*/develop`,
    *Script Path* `jenkins/seed/Jenkinsfile`. Run it once by hand.
 
 The agent needs Python 3 and Chrome (and Firefox/Edge for those browsers). The pipelines put

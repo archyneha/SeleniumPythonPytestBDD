@@ -5,11 +5,13 @@
 //   - New file committed      -> job is created and given a first build (so its triggers register)
 //   - File changed            -> job picks up the change automatically (script is read from Git)
 //   - File deleted            -> job is deleted
-// Generated jobs track the same branch the seed job is configured with.
+// Only the develop branch is built: generated jobs always track BRANCH below, and the seed job
+// refuses to run if it is configured against any other branch.
 //
 // One-time setup in Jenkins: see "Jenkins" in README.md.
 
 def JOB_PREFIX = 'eventhub-bdd-'
+def BRANCH = 'develop'
 
 pipeline {
     agent any
@@ -25,6 +27,18 @@ pipeline {
     }
 
     stages {
+        stage('Check branch') {
+            steps {
+                script {
+                    def seedBranch = (env.GIT_BRANCH ?: '').replaceFirst('^origin/', '')
+                    if (seedBranch && seedBranch != BRANCH) {
+                        error "Seed job is checking out '${seedBranch}', but only '${BRANCH}' is allowed. " +
+                              "Set the seed job's branch to */${BRANCH}."
+                    }
+                }
+            }
+        }
+
         stage('Generate jobs') {
             steps {
                 script {
@@ -40,7 +54,7 @@ pipeline {
                         additionalParameters: [
                             pipelineFiles: pipelineFiles,
                             repoUrl      : env.GIT_URL ?: 'https://github.com/archyneha/SeleniumPythonPytestBDD.git',
-                            gitBranch    : (env.GIT_BRANCH ?: 'origin/main').replaceFirst('^origin/', ''),
+                            gitBranch    : BRANCH,
                             credsId      : env.GIT_CREDENTIALS_ID ?: '',
                             jobPrefix    : JOB_PREFIX
                         ],
