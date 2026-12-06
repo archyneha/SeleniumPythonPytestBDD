@@ -1,4 +1,5 @@
 """Global fixtures and hooks: browser lifecycle, CLI options, screenshots on failure."""
+import os
 from datetime import datetime
 
 import pytest
@@ -46,7 +47,8 @@ def _save_screenshot(item, label: str):
     if drv is None:
         return None
     settings.SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
-    name = f"{item.name}_{label}_{datetime.now():%Y%m%d_%H%M%S}.png"
+    worker = os.getenv("PYTEST_XDIST_WORKER", "main")  # gw0, gw1, ... under pytest -n
+    name = f"{item.name}_{label}_{worker}_{datetime.now():%Y%m%d_%H%M%S_%f}.png"
     path = settings.SCREENSHOT_DIR / "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
     drv.save_screenshot(str(path))
     return path

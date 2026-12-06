@@ -13,14 +13,24 @@ LogManager() always returns the same instance, and its handlers are attached onl
 once, so calling it from many modules never duplicates log lines.
 """
 import logging
+import os
 import sys
 import threading
 
 from config import settings
 
 ROOT_LOGGER_NAME = "eventhub"
-LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(worker)-6s | %(name)s | %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+class _WorkerFilter(logging.Filter):
+    """Adds %(worker)s to every record: the pytest-xdist worker id (gw0, gw1, ...) or
+    "main" for a serial run, so interleaved lines from parallel workers can be told apart."""
+
+    def filter(self, record):
+        record.worker = os.getenv("PYTEST_XDIST_WORKER", "main")
+        return True
 
 
 class _ConsoleHandler(logging.StreamHandler):
@@ -65,6 +75,9 @@ class LogManager:
 
         file_handler = logging.FileHandler(self.log_file, mode="a", encoding="utf-8")
         file_handler.setFormatter(formatter)
+
+        for handler in (console, file_handler):
+            handler.addFilter(_WorkerFilter())
 
         self._root.addHandler(console)
         self._root.addHandler(file_handler)
