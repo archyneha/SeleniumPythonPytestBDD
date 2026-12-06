@@ -51,19 +51,26 @@ parallel (`-n`), retry a failed scenario once (`--reruns 1`, via pytest-rerunfai
 `reports/report.html`, `reports/junit.xml`, failure screenshots and logs.
 
 ### GitHub Actions (`.github/workflows/e2e.yml`)
-Runs on push to `main`/`develop`, on pull requests, and manually (*Actions → E2E Tests → Run workflow*).
+Runs on a schedule only (cron, weekdays 06:30 UTC), plus manually (*Actions → E2E Tests → Run workflow*).
+There are no push or pull-request triggers. GitHub only fires schedules from the repo's **default branch**,
+so the default branch is set to `develop` (*Settings → General → Default branch*): scheduled runs use
+`e2e.yml` from `develop` and test `develop`.
+
+**Split of work:** GitHub Actions runs a daily cross-browser smoke check in the cloud (it works even
+when the local Jenkins is off). Jenkins runs smoke in the morning, sanity at midday and the full
+regression suite overnight. Everything is scheduled with cron; nothing runs on commit.
 
 - **Secrets**: add `EVENTHUB_USERNAME` and `EVENTHUB_PASSWORD` under *Settings → Secrets and variables → Actions*.
   Optional repository variable `BASE_URL`.
-- **Matrix**: pull requests run Chrome only with `-m smoke`; pushes run the whole suite on Chrome **and** Firefox.
-  Manual runs let you choose the browser and a marker expression.
+- **Matrix**: scheduled runs use `-m smoke` on Chrome **and** Firefox.
+  Manual runs let you choose the browser and a marker expression (empty = the whole suite).
 - **Reports**: a pass/fail summary on the run page, `html-report-<browser>` artifact (report + JUnit XML),
   and `failure-artifacts-<browser>` (screenshots + logs) when something fails.
 
 ### Jenkins (auto-created jobs)
 Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `eventhub-bdd-<file>`:
 
-- `smoke.groovy` → `eventhub-bdd-smoke`: polls Git every 5 minutes, runs `-m smoke` on headless Chrome.
+- `smoke.groovy` → `eventhub-bdd-smoke`: weekdays at about 09:00, runs `-m smoke` on headless Chrome.
 - `sanity.groovy` → `eventhub-bdd-sanity`: weekdays at about 13:00, runs `-m sanity` (smoke + key happy paths
   and one negative per feature), with parameters `BROWSER`, `WORKERS`, `RERUNS` and `BASE_URL`.
 - `regression.groovy` → `eventhub-bdd-regression`: weekdays at about 02:00, with parameters `BROWSER`,
@@ -72,7 +79,7 @@ Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `event
 Each build publishes **Test Results** (JUnit: per-scenario results and trend graph) and archives
 `report.html`, `junit.xml`, `screenshots/` and `logs/` as build artifacts.
 
-The **seed job** (`jenkins/seed/Jenkinsfile` + `jenkins/seed/jobs.groovy`) polls Git every 2 minutes and keeps
+The **seed job** (`jenkins/seed/Jenkinsfile` + `jenkins/seed/jobs.groovy`) runs hourly (cron) and keeps
 the jobs in sync: add a file → job created and built once (so its triggers register); edit → picked up from Git;
 delete → job deleted. Only the `develop` branch is built: generated jobs always track `develop`, and the
 seed job fails if it is pointed at any other branch.

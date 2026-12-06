@@ -1,5 +1,5 @@
-// Smoke pipeline: runs on every new commit (polls GitHub every 5 min).
-// Fast feedback: @smoke scenarios, headless Chrome, in parallel.
+// Smoke pipeline: runs on a schedule, every weekday morning (cron only, no Git polling).
+// Quick health check: @smoke scenarios, headless Chrome, in parallel.
 // Picked up automatically by the seed job -> job "eventhub-bdd-smoke".
 
 // Branch to test. To run another branch once: open a build -> Replay -> change this value -> Run.
@@ -9,7 +9,7 @@ pipeline {
     agent any
 
     triggers {
-        pollSCM('H/5 * * * *')
+        cron('H 9 * * 1-5') // ~09:00 Mon–Fri; H spreads the exact minute to avoid load spikes
     }
 
     options {
@@ -78,7 +78,7 @@ pipeline {
             archiveArtifacts artifacts: 'reports/screenshots/**, logs/**', allowEmptyArchive: true
         }
         failure {
-            echo 'Smoke tests failed on the latest commit. Check Test Results, report.html and screenshots.'
+            echo 'Smoke tests failed. Check Test Results, report.html and screenshots.'
         }
     }
 }

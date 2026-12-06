@@ -1,10 +1,12 @@
 name: E2E Tests
 
 on:
-  push:
-    branches: [main, develop]
-  pull_request:
-  workflow_dispatch:
+  # Cron only: no push / pull_request triggers. GitHub cron is in UTC and only fires from the
+  # repo's default branch, which is set to develop (Settings -> General -> Default branch).
+  # Scheduled runs therefore use this file from develop and test develop.
+  schedule:
+    - cron: '30 6 * * 1-5' # 06:30 UTC, Mon–Fri
+  workflow_dispatch: # manual "Run workflow" button (not automatic)
     inputs:
       markers:
         description: pytest marker expression (e.g. smoke, "login and not negative"); empty = all
@@ -28,17 +30,14 @@ jobs:
     strategy:
       fail-fast: false # one browser failing shouldn't cancel the other
       matrix:
-        # PRs: Chrome only (fast feedback). Pushes: Chrome + Firefox. Manual: chosen browser or both.
-        browser: >-
-          ${{ fromJSON(
-                inputs.browser && format('["{0}"]', inputs.browser)
-                || (github.event_name == 'pull_request' && '["chrome"]' || '["chrome","firefox"]')
-              ) }}
+        # Scheduled: Chrome + Firefox. Manual: the chosen browser, or both.
+        browser: ${{ fromJSON(inputs.browser && format('["{0}"]', inputs.browser) || '["chrome","firefox"]') }}
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: 'true'
-      # PRs run the smoke suite; pushes run everything; manual runs use the given expression.
-      MARKERS: ${{ github.event_name == 'pull_request' && 'smoke' || inputs.markers }}
+      # Split of work: GitHub Actions = daily cross-browser smoke in the cloud, Jenkins = smoke, sanity, regression.
+      # Scheduled runs use the smoke suite; manual runs use the given expression (empty = all).
+      MARKERS: ${{ github.event_name == 'schedule' && 'smoke' || inputs.markers }}
       # Secrets: Settings -> Secrets and variables -> Actions (never committed).
       EVENTHUB_USERNAME: ${{ secrets.EVENTHUB_USERNAME }}
       EVENTHUB_PASSWORD: ${{ secrets.EVENTHUB_PASSWORD }}
