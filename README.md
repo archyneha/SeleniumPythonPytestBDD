@@ -43,3 +43,46 @@ src/
 conftest.py                     Fixtures, CLI options, screenshot hooks
 pytest.ini                      Adds src/ to the import path
 ```
+
+## CI
+
+Both CI setups run **headless**, read credentials from the CI's secret store (never from Git), run in
+parallel (`-n`), retry a failed scenario once (`--reruns 1`, via pytest-rerunfailures), and publish
+`reports/report.html`, `reports/junit.xml`, failure screenshots and logs.
+
+### GitHub Actions (`.github/workflows/e2e.yml`)
+Runs on push to `main`/`develop`, on pull requests, and manually (*Actions → E2E Tests → Run workflow*).
+
+- **Secrets**: add `EVENTHUB_USERNAME` and `EVENTHUB_PASSWORD` under *Settings → Secrets and variables → Actions*.
+  Optional repository variable `BASE_URL`.
+- **Matrix**: pull requests run Chrome only with `-m smoke`; pushes run the whole suite on Chrome **and** Firefox.
+  Manual runs let you choose the browser and a marker expression.
+- **Reports**: a pass/fail summary on the run page, `html-report-<browser>` artifact (report + JUnit XML),
+  and `failure-artifacts-<browser>` (screenshots + logs) when something fails.
+
+### Jenkins (auto-created jobs)
+Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `eventhub-bdd-<file>`:
+
+- `smoke.groovy` → `eventhub-bdd-smoke`: polls Git every 5 minutes, runs `-m smoke` on headless Chrome.
+- `regression.groovy` → `eventhub-bdd-regression`: weekdays at about 02:00, with parameters `BROWSER`,
+  `MARKERS`, `WORKERS`, `RERUNS` and `BASE_URL`.
+
+Each build publishes **Test Results** (JUnit: per-scenario results and trend graph) and archives
+`report.html`, `junit.xml`, `screenshots/` and `logs/` as build artifacts.
+
+The **seed job** (`jenkins/seed/Jenkinsfile` + `jenkins/seed/jobs.groovy`) polls Git every 2 minutes and keeps
+the jobs in sync: add a file → job created and built once (so its triggers register); edit → picked up from Git;
+delete → job deleted. Generated jobs track the same branch as the seed job.
+
+One-time setup:
+1. Plugins: **Pipeline**, **Git**, **Job DSL**, **Credentials Binding**, **JUnit**, **Timestamper**.
+2. Job DSL script security: uncheck *Manage Jenkins → Security → "Enable script security for Job DSL scripts"*
+   (or approve the script in *In-process Script Approval*).
+3. Credentials (the CI vault): *Manage Jenkins → Credentials → System → Global → Add* →
+   **Username with password**, ID `eventhub-test-user`. The pipelines bind it to `EVENTHUB_USERNAME` / `EVENTHUB_PASSWORD`.
+4. Create the seed job: *New Item → `eventhub-bdd-seed` → Pipeline* → *Pipeline script from SCM* → Git →
+   `https://github.com/archyneha/SeleniumPythonPytestBDD.git`, branch `*/main` (or `*/develop`),
+   *Script Path* `jenkins/seed/Jenkinsfile`. Run it once by hand.
+
+The agent needs Python 3 and Chrome (and Firefox/Edge for those browsers). The pipelines put
+`/Library/Frameworks/Python.framework/Versions/3.13/bin` and Homebrew paths on `PATH`; adjust for your agent.

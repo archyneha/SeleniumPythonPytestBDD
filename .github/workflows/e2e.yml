@@ -1,0 +1,98 @@
+name: E2E Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      markers:
+        description: pytest marker expression (e.g. smoke, "login and not negative"); empty = all
+        required: false
+        default: ''
+      browser:
+        description: Browser (single run); empty = chrome + firefox matrix
+        type: choice
+        options: ['', chrome, firefox]
+        default: ''
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    name: e2e (${{ matrix.browser }})
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # one browser failing shouldn't cancel the other
+      matrix:
+        # PRs: Chrome only (fast feedback). Pushes: Chrome + Firefox. Manual: chosen browser or both.
+        browser: >-
+          ${{ fromJSON(
+                inputs.browser && format('["{0}"]', inputs.browser)
+                || (github.event_name == 'pull_request' && '["chrome"]' || '["chrome","firefox"]')
+              ) }}
+    env:
+      BROWSER: ${{ matrix.browser }}
+      HEADLESS: 'true'
+      # PRs run the smoke suite; pushes run everything; manual runs use the given expression.
+      MARKERS: ${{ github.event_name == 'pull_request' && 'smoke' || inputs.markers }}
+      # Secrets: Settings -> Secrets and variables -> Actions (never committed).
+      EVENTHUB_USERNAME: ${{ secrets.EVENTHUB_USERNAME }}
+      EVENTHUB_PASSWORD: ${{ secrets.EVENTHUB_PASSWORD }}
+      BASE_URL: ${{ vars.BASE_URL || 'https://eventhub.rahulshettyacademy.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # ubuntu-latest ships Chrome and Firefox; Selenium Manager resolves the drivers.
+      - name: Run tests (${{ env.BROWSER }} / ${{ env.MARKERS || 'all' }})
+        run: |
+          pytest --headless --browser "$BROWSER" ${MARKERS:+-m "$MARKERS"} \
+                 -n auto --reruns 1 --reruns-delay 2 \
+                 --junitxml=reports/junit.xml
+
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET, pathlib
+          p = pathlib.Path("reports/junit.xml")
+          if not p.exists():
+              print("No junit.xml produced"); raise SystemExit
+          s = ET.parse(p).getroot()
+          s = s if s.tag == "testsuite" else s.find("testsuite")
+          t, f, e, k = (int(s.get(a, 0)) for a in ("tests", "failures", "errors", "skipped"))
+          print(f"### ${{ matrix.browser }}: {t - f - e - k} passed, {f} failed, {e} errors, {k} skipped")
+          for c in s.iter("testcase"):
+              if c.find("failure") is not None or c.find("error") is not None:
+                  print(f"- :x: `{c.get('classname')}::{c.get('name')}`")
+          EOF
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html-report-${{ matrix.browser }}
+          path: |
+            reports/report.html
+            reports/junit.xml
+          retention-days: 14
+
+      - name: Upload screenshots & logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-artifacts-${{ matrix.browser }}
+          path: |
+            reports/screenshots
+            logs
+          retention-days: 7

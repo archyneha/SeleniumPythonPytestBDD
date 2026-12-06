@@ -1,0 +1,74 @@
+// Seed job: keeps Jenkins jobs in sync with the files in jenkins/pipelines/.
+//
+// Every *.groovy file in jenkins/pipelines/ becomes a Pipeline job named "eventhub-bdd-<file>"
+// (e.g. jenkins/pipelines/regression.groovy -> job "eventhub-bdd-regression").
+//   - New file committed      -> job is created and given a first build (so its triggers register)
+//   - File changed            -> job picks up the change automatically (script is read from Git)
+//   - File deleted            -> job is deleted
+// Generated jobs track the same branch the seed job is configured with.
+//
+// One-time setup in Jenkins: see "Jenkins" in README.md.
+
+def JOB_PREFIX = 'eventhub-bdd-'
+
+pipeline {
+    agent any
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    stages {
+        stage('Generate jobs') {
+            steps {
+                script {
+                    def pipelineFiles = sh(
+                        script: 'ls jenkins/pipelines/*.groovy 2>/dev/null || true',
+                        returnStdout: true
+                    ).trim().tokenize('\n')
+
+                    echo "Pipeline definitions found: ${pipelineFiles}"
+
+                    jobDsl(
+                        targets: 'jenkins/seed/jobs.groovy',
+                        additionalParameters: [
+                            pipelineFiles: pipelineFiles,
+                            repoUrl      : env.GIT_URL ?: 'https://github.com/archyneha/SeleniumPythonPytestBDD.git',
+                            gitBranch    : (env.GIT_BRANCH ?: 'origin/main').replaceFirst('^origin/', ''),
+                            credsId      : env.GIT_CREDENTIALS_ID ?: '',
+                            jobPrefix    : JOB_PREFIX
+                        ],
+                        removedJobAction: 'DELETE',
+                        removedViewAction: 'DELETE',
+                        lookupStrategy: 'SEED_JOB'
+                    )
+                }
+            }
+        }
+
+        stage('Kick off new jobs') {
+            steps {
+                script {
+                    // Jobs declare their own triggers (pollSCM / cron) inside the pipeline file;
+                    // Jenkins only registers those after a job's first run, so build new jobs once.
+                    def prev = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT
+                    def added = prev
+                        ? sh(script: "git diff --name-only --diff-filter=A ${prev} ${env.GIT_COMMIT} -- 'jenkins/pipelines/*.groovy' || true", returnStdout: true)
+                        : sh(script: 'ls jenkins/pipelines/*.groovy 2>/dev/null || true', returnStdout: true)
+
+                    added.trim().tokenize('\n').each { path ->
+                        def jobName = JOB_PREFIX + (path.tokenize('/').last() - '.groovy')
+                        echo "New pipeline '${jobName}' -> triggering first build"
+                        build job: jobName, wait: false
+                    }
+                }
+            }
+        }
+    }
+}
