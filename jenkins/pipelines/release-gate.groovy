@@ -17,11 +17,10 @@
 // (DEPLOY_JOB), called with APP_VERSION and TARGET_ENV. Leave DEPLOY_JOB empty to run the gate
 // against whatever is already deployed (that is how it runs against the public EventHub site).
 //
-// Tests run in the Docker image (see Dockerfile). For a real release pin TEST_IMAGE to a published
-// version (built by .github/workflows/release.yml), so every environment is tested with the same
-// image; empty = build the image from this checkout.
+// Tests run directly on the agent in a Python venv (same as smoke.groovy / regression.groovy), so the
+// agent needs Python 3 and the browser being tested.
 
-// Branch the docker-compose.yml (and, without TEST_IMAGE, the tests) come from.
+// Branch the tests come from.
 def BRANCH = 'develop'
 
 // Jenkins credential per environment (Username with password). Real environments usually have
@@ -41,7 +40,7 @@ def deploy(String targetEnv, String version) {
     ]
 }
 
-// Runs the suite in a container against one environment and publishes the results.
+// Runs the suite in a Python venv against one environment and publishes the results.
 def runTests(String targetEnv, String url, String markers, Map credentials, String branch) {
     deleteDir()
     checkout([$class: 'GitSCM', branches: [[name: "*/${branch}"]], userRemoteConfigs: scm.userRemoteConfigs])
@@ -50,32 +49,29 @@ def runTests(String targetEnv, String url, String markers, Map credentials, Stri
         "BASE_URL=${url}",
         "MARKERS=${markers}",
         "TARGET_ENV=${targetEnv}",
-        "COMPOSE_PROJECT_NAME=${env.JOB_NAME}-${env.BUILD_NUMBER}-${targetEnv}",
     ]) {
         try {
             sh '''
-                rm -rf reports logs && mkdir -p reports logs
-                if [ -n "$TEST_IMAGE" ]; then
-                    docker pull "$TEST_IMAGE"       # docker-compose.yml uses TEST_IMAGE when it is set
-                else
-                    docker compose build tests
-                fi
+                python3 --version
+                python3 -m venv .venv
+                . .venv/bin/activate
+                pip install -q --upgrade pip
+                pip install -q -r requirements.txt
+                rm -rf reports logs
             '''
             withCredentials([usernamePassword(credentialsId: credentials[targetEnv],
                                               usernameVariable: 'EVENTHUB_USERNAME',
                                               passwordVariable: 'EVENTHUB_PASSWORD')]) {
                 sh '''
                     echo "Testing $TARGET_ENV at $BASE_URL (markers: ${MARKERS:-all})"
-                    docker compose run --rm \
-                        -e EVENTHUB_USERNAME -e EVENTHUB_PASSWORD -e BASE_URL \
-                        tests --browser "$BROWSER" ${MARKERS:+-m "$MARKERS"} \
-                              -n "$WORKERS" --reruns 1 --reruns-delay 2 \
-                              --junitxml=reports/junit.xml
+                    . .venv/bin/activate
+                    pytest --headless --browser "$BROWSER" ${MARKERS:+-m "$MARKERS"} \
+                           -n "$WORKERS" --reruns 1 --reruns-delay 2 \
+                           --junitxml=reports/junit.xml
                 '''
             }
         } finally {
             sh '''
-                docker compose down --remove-orphans || true
                 mkdir -p "results/$TARGET_ENV" && cp -R reports logs "results/$TARGET_ENV/" 2>/dev/null || true
             '''
             junit testResults: "results/${targetEnv}/reports/junit.xml", allowEmptyResults: true
@@ -98,7 +94,6 @@ pipeline {
 
     parameters {
         string(name: 'APP_VERSION', defaultValue: '', description: 'Version of the app to deliver (required), e.g. 1.4.0')
-        string(name: 'TEST_IMAGE', defaultValue: '', description: 'Test image to use, e.g. ghcr.io/archyneha/eventhub-bdd-tests:1.2.0 (empty = build from this checkout)')
         string(name: 'DEPLOY_JOB', defaultValue: '', description: 'Jenkins job that deploys the app (gets APP_VERSION and TARGET_ENV). Empty = do not deploy')
         string(name: 'ROLLBACK_VERSION', defaultValue: '', description: 'Version to redeploy to production if production smoke fails (needs DEPLOY_JOB)')
         string(name: 'QA_URL', defaultValue: 'https://eventhub.rahulshettyacademy.com', description: 'QA environment')
@@ -115,12 +110,11 @@ pipeline {
     }
 
     environment {
-        PATH = "/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:${env.PATH}"
-        TEST_IMAGE = "${params.TEST_IMAGE ?: ''}"
+        PATH = "/Library/Frameworks/Python.framework/Versions/3.13/bin:/usr/local/bin:/opt/homebrew/bin:${env.PATH}"
+        CI = 'true'
+        HEADLESS = 'true'
         BROWSER = "${params.BROWSER ?: 'chrome'}"
         WORKERS = '3'
-        TEST_CPUS = '2'
-        TEST_MEMORY = '3g'
     }
 
     stages {

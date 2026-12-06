@@ -14,8 +14,8 @@ def create_driver(browser: str = settings.BROWSER, headless: bool = settings.HEA
             options.add_argument("--headless=new")  # Run without a visible window (new headless mode)
         options.add_argument(f"--window-size={WINDOW_SIZE}")  # Open at 1920x1080
         options.add_argument("--disable-notifications")  # Block "Allow notifications?" pop-ups
-        options.add_argument("--no-sandbox")  # Needed when running as root in Docker/CI
-        options.add_argument("--disable-dev-shm-usage")  # Use /tmp instead of small /dev/shm (avoids crashes in Docker)
+        options.add_argument("--no-sandbox")  # Needed on Linux CI runners (e.g. GitHub Actions)
+        options.add_argument("--disable-dev-shm-usage")  # Use /tmp instead of small /dev/shm (avoids crashes on Linux CI)
         options.add_experimental_option("prefs", {"credentials_enable_service": False,  # Turn off password saving
                                                   "profile.password_manager_enabled": False})  # No "Save password?" prompt
         driver = webdriver.Chrome(options=options)  # Launch Chrome; no driver path, so Selenium Manager finds chromedriver
