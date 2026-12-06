@@ -8,11 +8,12 @@ Feature: My Bookings
     Given the user is logged in
     When the user opens the My Bookings tab
 
-  @smoke
+  @smoke @sanity
   Scenario: My Bookings tab opens the bookings page
     Then the My Bookings page should be displayed
     And the page title should contain "EventHub"
 
+  @sanity
   Scenario: My Bookings shows bookings or an empty state
     Then the My Bookings page should be displayed
     And either booking cards or the empty-state message should be shown

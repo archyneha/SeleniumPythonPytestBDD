@@ -13,7 +13,7 @@ Chrome must be installed; Selenium Manager downloads the matching driver automat
 pytest                       # headed Chrome
 pytest --headless            # headless
 pytest --browser firefox     # chrome | firefox | edge
-pytest -m smoke              # by tag: smoke | login | events | bookings | negative
+pytest -m smoke              # by tag: smoke | sanity | login | events | bookings | negative
 ```
 
 ### Parallel runs (pytest-xdist)
