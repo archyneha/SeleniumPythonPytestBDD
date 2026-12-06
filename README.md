@@ -64,6 +64,8 @@ Runs on push to `main`/`develop`, on pull requests, and manually (*Actions → E
 Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `eventhub-bdd-<file>`:
 
 - `smoke.groovy` → `eventhub-bdd-smoke`: polls Git every 5 minutes, runs `-m smoke` on headless Chrome.
+- `sanity.groovy` → `eventhub-bdd-sanity`: weekdays at about 13:00, runs `-m sanity` (smoke + key happy paths
+  and one negative per feature), with parameters `BROWSER`, `WORKERS`, `RERUNS` and `BASE_URL`.
 - `regression.groovy` → `eventhub-bdd-regression`: weekdays at about 02:00, with parameters `BROWSER`,
   `MARKERS`, `WORKERS`, `RERUNS` and `BASE_URL`.
 
