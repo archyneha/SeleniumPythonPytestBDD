@@ -113,3 +113,39 @@ BROWSER=firefox docker compose run --rm tests       # chrome | firefox (Edge is 
 each build gets its own workspace, Compose project (`COMPOSE_PROJECT_NAME`) and CPU/memory share.
 They have no triggers, so commits and the nightly run don't execute twice; to switch over, move the
 `pollSCM` / `cron` trigger into the Docker file and delete the non-Docker one.
+
+## CD (continuous delivery)
+
+This repo holds tests, not the app, so "delivery" covers two things: delivering the **test suite** as a
+versioned image, and acting as the **quality gate** that decides whether an app version moves to the next environment.
+
+### Publishing the test image (`.github/workflows/release.yml`)
+On every push to `develop` and every `v*.*.*` tag, GitHub Actions builds the Docker image, runs the smoke suite
+**inside that image**, and only if it passes pushes it to GitHub Container Registry:
+
+| Trigger         | Tags published (`ghcr.io/archyneha/eventhub-bdd-tests:…`) |
+|-----------------|-----------------------------------------------------------|
+| push to `develop` | `latest`, `sha-<short sha>`                               |
+| tag `v1.2.0`    | `1.2.0`, `1.2`, `sha-<short sha>`                         |
+
+To cut a release: `git tag v1.2.0 && git push origin v1.2.0`. It uses the same `EVENTHUB_*` secrets as the
+E2E workflow and the built-in `GITHUB_TOKEN` for the registry. Run a published version anywhere with
+`TEST_IMAGE=ghcr.io/archyneha/eventhub-bdd-tests:1.2.0 docker compose run --rm tests`.
+New GHCR packages are private by default: make it public under *Package settings*, or `docker login ghcr.io` on the machine that pulls it.
+
+### Release gate (`jenkins/pipelines/release-gate.groovy` → `eventhub-bdd-release-gate`)
+Promotes one app version through the environments, with the tests deciding at each step:
+
+```
+Deploy QA → full regression → [approval] → Deploy Staging → smoke → [approval] → Deploy Production → smoke
+                                                                                       └─ fails → roll back
+```
+
+- **Started by** the app's build pipeline (`build job: 'eventhub-bdd-release-gate', parameters: [string(name: 'APP_VERSION', value: '1.4.0')]`) or by hand with *Build with Parameters*.
+- **Deploying** is delegated to the app's own deploy job (`DEPLOY_JOB`, called with `APP_VERSION` and `TARGET_ENV`). Left empty, the gate tests the environments as they are, which is how it runs against the public EventHub site.
+- **Approvals** wait up to a day without holding an executor (`agent none`); `APPROVERS` limits who can approve.
+- **Rollback**: if production smoke fails and `ROLLBACK_VERSION` is set, the previous version is redeployed.
+- **Same tests everywhere**: set `TEST_IMAGE` to a published version so QA, Staging and Production are checked by the identical image.
+- Production runs only `@smoke` scenarios, which only read pages, so they never create data there.
+- Each environment has its own credential ID (the `CREDENTIALS` map at the top of the file); all point to `eventhub-test-user` for now.
+- One release at a time: a newer build queues until the current one finishes. Needs the **Pipeline: Input Step** plugin (part of the standard Pipeline plugins).

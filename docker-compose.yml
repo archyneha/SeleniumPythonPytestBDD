@@ -9,7 +9,9 @@
 services:
   tests:
     build: .
-    image: eventhub-bdd-tests:local # one shared image, also used by concurrent Jenkins builds
+    # One shared local image, also used by concurrent Jenkins builds. Set TEST_IMAGE to run a published
+    # version instead, e.g. TEST_IMAGE=ghcr.io/archyneha/eventhub-bdd-tests:1.2.0 (see release.yml).
+    image: ${TEST_IMAGE:-eventhub-bdd-tests:local}
     platform: linux/amd64 # Google Chrome has no arm64 Linux build
     env_file:
       - path: .env # local runs: EVENTHUB_USERNAME / EVENTHUB_PASSWORD (never baked into the image)
