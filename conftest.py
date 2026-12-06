@@ -7,6 +7,8 @@ from config import settings
 from utils.driver_factory import create_driver
 
 
+# Predefined pytest hook: pytest calls it once at startup so we can register custom
+# command-line options. Values come from the CLI if given, otherwise from .env (settings).
 def pytest_addoption(parser):
     parser.addoption("--browser", default=settings.BROWSER,
                      help="chrome | firefox | edge (default from .env)")
@@ -14,6 +16,8 @@ def pytest_addoption(parser):
                      help="run the browser headless")
 
 
+# Custom fixture (session scope): runs once per test run, the first time a step asks for
+# `credentials`, and the same dict is reused after that. Fails fast if .env has no username/password.
 @pytest.fixture(scope="session")
 def credentials():
     if not settings.USERNAME or not settings.PASSWORD:
@@ -21,11 +25,15 @@ def credentials():
     return {"username": settings.USERNAME, "password": settings.PASSWORD}
 
 
+# Custom fixture (function scope, the default): every scenario gets a fresh browser.
+# `request` is a predefined pytest fixture giving access to CLI options (request.config)
+# and the current test item (request.node).
+# Code before `yield` is setup (open the browser); code after `yield` is teardown (close it).
 @pytest.fixture
 def driver(request):
     drv = create_driver(request.config.getoption("--browser"),
                         request.config.getoption("--headless"))
-    request.node._driver = drv
+    request.node._driver = drv  # hooks can't take fixtures, so they read the driver from here
     yield drv
     drv.quit()
 
@@ -41,12 +49,17 @@ def _save_screenshot(item, label: str):
     return path
 
 
+# Predefined pytest-bdd hook: called automatically when a Given/When/Then step raises
+# an exception. Saves a PNG screenshot to reports/screenshots/ while the browser is still open.
 def pytest_bdd_step_error(request, feature, scenario, step, step_func, step_func_args, exception):
     path = _save_screenshot(request.node, "step_failed")
     if path:
         print(f"\nStep failed: '{step.name}' — screenshot: {path}")
 
 
+# Predefined pytest hook: called for each test phase (setup, call, teardown) to build its report.
+# hookwrapper=True runs this around pytest's own hook; after `yield` the report is ready, and on
+# a failed "call" phase we attach a screenshot and the current URL to the pytest-html report.
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield

@@ -1,6 +1,7 @@
-from pytest_bdd import parsers, scenarios, then, when
+from pytest_bdd import scenarios, then, when
 
 from pages.home_page import HomePage
+from utils.step_parsers import cucumber_parse
 
 scenarios("login.feature")
 
@@ -17,8 +18,11 @@ def login_with_wrong_password(login_page, credentials):
     login_page.login(credentials["username"], WRONG_PASSWORD)
 
 
-# parsers.re (not parse) so empty Examples values like "" still match.
-@when(parsers.re(r'the user logs in with email "(?P<email>.*)" and password "(?P<password>.*)"'))
+# cucumber_parse (a regex under the hood) so empty Examples values like "" still
+# match, while the VS Code Cucumber extension can still resolve the step.
+@when(cucumber_parse(
+    "the user logs in with email {string} and password {string}", "email", "password"
+))
 def login_with(login_page, email, password):
     login_page.login(email, password)
 
@@ -40,7 +44,7 @@ def verify_user_email(home_page, credentials):
     )
 
 
-@then(parsers.parse('the error "{message}" should be shown'))
+@then(cucumber_parse("the error {string} should be shown", "message"))
 def verify_field_error(login_page, message):
     assert login_page.field_error_shown(message), f'Validation message "{message}" not shown'
 

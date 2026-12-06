@@ -1,40 +1,40 @@
 """Creates WebDriver instances. Selenium Manager resolves drivers automatically."""
-from selenium import webdriver
+from selenium import webdriver  # Selenium's browser classes (Chrome/Firefox/Edge) and their Options
 
-from config import settings
+from config import settings  # Project config: BROWSER, HEADLESS, PAGE_LOAD_TIMEOUT
 
-WINDOW_SIZE = "1920,1080"
+WINDOW_SIZE = "1920,1080"  # Fixed window size so page layout is the same on every run
 
-
-def create_driver(browser: str = settings.BROWSER, headless: bool = settings.HEADLESS):
-    browser = browser.lower()
+# create_driver() is the framework's "browser maker". Tests ask it for a browser by name, and it does all the setup work and hands back a ready browser. That keeps the setup code in one place, so it's easy to change and easy to switch browsers.
+def create_driver(browser: str = settings.BROWSER, headless: bool = settings.HEADLESS):  # Defaults come from settings
+    browser = browser.lower()  # Accept "Chrome", "CHROME", "chrome" alike
     if browser == "chrome":
-        options = webdriver.ChromeOptions()
+        options = webdriver.ChromeOptions()  # Holds Chrome flags/prefs (replaces DesiredCapabilities)
         if headless:
-            options.add_argument("--headless=new")
-        options.add_argument(f"--window-size={WINDOW_SIZE}")
-        options.add_argument("--disable-notifications")
-        options.add_argument("--no-sandbox")
-        options.add_argument("--disable-dev-shm-usage")
-        options.add_experimental_option("prefs", {"credentials_enable_service": False,
-                                                  "profile.password_manager_enabled": False})
-        driver = webdriver.Chrome(options=options)
+            options.add_argument("--headless=new")  # Run without a visible window (new headless mode)
+        options.add_argument(f"--window-size={WINDOW_SIZE}")  # Open at 1920x1080
+        options.add_argument("--disable-notifications")  # Block "Allow notifications?" pop-ups
+        options.add_argument("--no-sandbox")  # Needed when running as root in Docker/CI
+        options.add_argument("--disable-dev-shm-usage")  # Use /tmp instead of small /dev/shm (avoids crashes in Docker)
+        options.add_experimental_option("prefs", {"credentials_enable_service": False,  # Turn off password saving
+                                                  "profile.password_manager_enabled": False})  # No "Save password?" prompt
+        driver = webdriver.Chrome(options=options)  # Launch Chrome; no driver path, so Selenium Manager finds chromedriver
     elif browser == "firefox":
-        options = webdriver.FirefoxOptions()
+        options = webdriver.FirefoxOptions()  # Holds Firefox flags/prefs
         if headless:
-            options.add_argument("-headless")
-        driver = webdriver.Firefox(options=options)
-        driver.set_window_size(*map(int, WINDOW_SIZE.split(",")))
+            options.add_argument("-headless")  # Firefox headless flag (single dash)
+        driver = webdriver.Firefox(options=options)  # Launch Firefox; Selenium Manager finds geckodriver
+        driver.set_window_size(*map(int, WINDOW_SIZE.split(",")))  # Resize after launch: "1920,1080" -> (1920, 1080)
     elif browser == "edge":
-        options = webdriver.EdgeOptions()
+        options = webdriver.EdgeOptions()  # Holds Edge flags (Chromium-based, same flags as Chrome)
         if headless:
-            options.add_argument("--headless=new")
-        options.add_argument(f"--window-size={WINDOW_SIZE}")
-        driver = webdriver.Edge(options=options)
+            options.add_argument("--headless=new")  # Run without a visible window
+        options.add_argument(f"--window-size={WINDOW_SIZE}")  # Open at 1920x1080
+        driver = webdriver.Edge(options=options)  # Launch Edge; Selenium Manager finds msedgedriver
     else:
-        raise ValueError(f"Unsupported browser: {browser!r} (use chrome, firefox or edge)")
+        raise ValueError(f"Unsupported browser: {browser!r} (use chrome, firefox or edge)")  # Fail fast on unknown names
 
     # Explicit waits only: mixing implicit and explicit waits causes unpredictable timeouts.
-    driver.implicitly_wait(0)
-    driver.set_page_load_timeout(settings.PAGE_LOAD_TIMEOUT)
-    return driver
+    driver.implicitly_wait(0)  # Turn off implicit waits
+    driver.set_page_load_timeout(settings.PAGE_LOAD_TIMEOUT)  # Max seconds driver.get() waits for a page to load
+    return driver  # Hand the ready browser to the caller (e.g. a fixture in conftest.py)

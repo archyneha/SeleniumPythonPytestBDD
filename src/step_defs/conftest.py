@@ -20,8 +20,15 @@ def logged_in_user(driver, credentials):
     return home
 
 
-@then(parsers.parse('the page title should contain "{expected}"'))
-def verify_title(driver, expected):
+# "{string}" is both a pytest-bdd parse field and a built-in Cucumber Expression
+# type, so the VS Code Cucumber extension can match this step too. The field
+# captures the quotes, which the converter strips.
+@then(
+    parsers.parse("the page title should contain {string}"),
+    converters={"string": lambda s: s.strip('"')},
+)
+def verify_title(driver, string):
+    expected = string
     page = LoginPage(driver)  # any page object works for title checks
     assert page.wait_for_title_contains(expected), (
         f'Expected title to contain "{expected}", actual title: "{driver.title}"'
