@@ -5,8 +5,6 @@ from utils.step_parsers import cucumber_parse
 
 scenarios("login.feature")
 
-WRONG_PASSWORD = "WrongPass#123"
-
 
 @when("the user logs in with valid credentials")
 def login_with_valid_credentials(login_page, credentials):
@@ -14,17 +12,21 @@ def login_with_valid_credentials(login_page, credentials):
 
 
 @when("the user logs in with a registered email and a wrong password")
-def login_with_wrong_password(login_page, credentials):
-    login_page.login(credentials["username"], WRONG_PASSWORD)
+def login_with_wrong_password(login_page, credentials, test_data):
+    login_page.login(credentials["username"], test_data["login"]["wrong_password"])
 
 
-# cucumber_parse (a regex under the hood) so empty Examples values like "" still
-# match, while the VS Code Cucumber extension can still resolve the step.
-@when(cucumber_parse(
-    "the user logs in with email {string} and password {string}", "email", "password"
-))
-def login_with(login_page, email, password):
-    login_page.login(email, password)
+# The Examples table names a case; its email, password and expected message live in
+# test_data.json under login.invalid_inputs. cucumber_parse keeps the step resolvable
+# by the VS Code Cucumber extension.
+@when(cucumber_parse("the user logs in with the {string} invalid input", "case"),
+      target_fixture="invalid_input")
+def login_with_invalid_input(login_page, test_data, case):
+    cases = test_data["login"]["invalid_inputs"]
+    assert case in cases, f"No login.invalid_inputs.{case} in test_data.json (have: {', '.join(cases)})"
+    data = cases[case]
+    login_page.login(data["email"], data["password"])
+    return data
 
 
 @then("the user should land on the Home page", target_fixture="home_page")
@@ -44,8 +46,9 @@ def verify_user_email(home_page, credentials):
     )
 
 
-@then(cucumber_parse("the error {string} should be shown", "message"))
-def verify_field_error(login_page, message):
+@then("the validation error for that input should be shown")
+def verify_field_error(login_page, invalid_input):
+    message = invalid_input["message"]
     assert login_page.field_error_shown(message), f'Validation message "{message}" not shown'
 
 

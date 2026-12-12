@@ -5,8 +5,6 @@ from pages.header import Header
 
 scenarios("events.feature")
 
-NONSENSE_SEARCH = "zzqx-no-such-event-123"
-
 
 @when("the user opens the Events tab", target_fixture="events_page")
 def open_events_tab(driver):
@@ -44,8 +42,8 @@ def verify_search_results(events_page, searched_title):
 
 
 @when("the user searches for an event that does not exist")
-def search_nonexistent(events_page):
-    events_page.search(NONSENSE_SEARCH)
+def search_nonexistent(events_page, test_data):
+    events_page.search(test_data["events"]["nonexistent_search"])
 
 
 @then('the "No events found" message should be shown')

@@ -30,14 +30,23 @@ HTML report: `reports/report.html` (failure screenshots embedded). Step-failure 
 
 Logs: every click and scenario start/end is logged to the console and appended to `logs/test_execution.log` (level via `LOG_LEVEL` in `.env`, default `INFO`). pytest captures console output; add `-s` to see it live.
 
+## Test data (data-driven)
+Input values and expected messages the scenarios use (wrong password, search text, invalid login cases)
+live in `src/data/test_data.json`; steps read them through the `test_data` fixture.
+
+To add an invalid-login case, add an entry under `login.invalid_inputs` in `test_data.json` and its key as a
+new row in the `Examples` table of `login.feature`.
+
 ## Layout
 ```
 src/
+  data/test_data.json           Test data used by the steps
   features/                     Gherkin: login, events, bookings
   step_defs/                    Step definitions (one test_*.py per feature)
   step_defs/conftest.py         Shared steps (login page, logged-in user, title)
   pages/                        Page objects (BasePage holds waits/retries, Header = nav bar)
   config/settings.py            Settings from .env / environment
+  utils/data_loader.py          Reads JSON files in data/ (cached)
   utils/driver_factory.py       Browser creation
   utils/log_manager.py          LogManager singleton (console + logs/test_execution.log)
 conftest.py                     Fixtures, CLI options, screenshot hooks

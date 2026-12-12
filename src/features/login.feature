@@ -20,16 +20,17 @@ Feature: EventHub login
 
   @negative
   Scenario Outline: Login form validation rejects invalid input
-    When the user logs in with email "<email>" and password "<password>"
-    Then the error "<message>" should be shown
+    When the user logs in with the "<case>" invalid input
+    Then the validation error for that input should be shown
     And the user should stay on the login page
 
+    # Each case's email, password and expected message are in src/data/test_data.json
     Examples:
-      | email            | password  | message                                |
-      | not-an-email     | secret123 | Enter a valid email                    |
-      |                  | secret123 | Enter a valid email                    |
-      | user@example.com | 123       | Password must be at least 6 characters |
-      | user@example.com |           | Password must be at least 6 characters |
+      | case                 |
+      | invalid_email_format |
+      | empty_email          |
+      | short_password       |
+      | empty_password       |
 
   @negative @sanity
   Scenario: Login fails with a wrong password

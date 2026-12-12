@@ -1,0 +1,30 @@
+{
+  "login": {
+    "wrong_password": "WrongPass#123",
+    "invalid_inputs": {
+      "invalid_email_format": {
+        "email": "not-an-email",
+        "password": "secret123",
+        "message": "Enter a valid email"
+      },
+      "empty_email": {
+        "email": "",
+        "password": "secret123",
+        "message": "Enter a valid email"
+      },
+      "short_password": {
+        "email": "user@example.com",
+        "password": "123",
+        "message": "Password must be at least 6 characters"
+      },
+      "empty_password": {
+        "email": "user@example.com",
+        "password": "",
+        "message": "Password must be at least 6 characters"
+      }
+    }
+  },
+  "events": {
+    "nonexistent_search": "zzqx-no-such-event-123"
+  }
+}

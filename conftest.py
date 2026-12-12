@@ -5,6 +5,7 @@ from datetime import datetime
 import pytest
 
 from config import settings
+from utils.data_loader import load_json
 from utils.driver_factory import create_driver
 from utils.log_manager import LogManager
 
@@ -27,6 +28,13 @@ def credentials():
     if not settings.USERNAME or not settings.PASSWORD:
         pytest.fail("Set EVENTHUB_USERNAME and EVENTHUB_PASSWORD in .env or the environment")
     return {"username": settings.USERNAME, "password": settings.PASSWORD}
+
+
+# Custom fixture (session scope): the contents of src/data/test_data.json, loaded once per run.
+# Steps read input values and expected messages from it instead of hard-coding them.
+@pytest.fixture(scope="session")
+def test_data():
+    return load_json("test_data")
 
 
 # Custom fixture (function scope, the default): every scenario gets a fresh browser.
