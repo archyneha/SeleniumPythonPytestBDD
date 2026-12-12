@@ -51,23 +51,31 @@ parallel (`-n`), retry a failed scenario once (`--reruns 1`, via pytest-rerunfai
 `reports/report.html`, `reports/junit.xml`, failure screenshots and logs.
 
 ### GitHub Actions (`.github/workflows/e2e.yml`)
-Runs on a schedule only (cron, weekdays 06:30 UTC), plus manually (*Actions → E2E Tests → Run workflow*).
-There are no push or pull-request triggers. GitHub only fires schedules from the repo's **default branch**,
-so the default branch is set to `develop` (*Settings → General → Default branch*): scheduled runs use
-`e2e.yml` from `develop` and test `develop`.
+Runs on GitHub's cloud machines, so it **runs even when your computer is off**.
+There are no push or pull-request triggers; everything runs on cron (GitHub cron is UTC, times below are IST):
 
-**Split of work:** GitHub Actions runs a daily cross-browser smoke check in the cloud (it works even
-when the local Jenkins is off). Jenkins runs smoke in the morning, sanity at midday and the full
-regression suite overnight. Everything is scheduled with cron; nothing runs on commit.
+| Suite | Schedule (IST, Mon–Fri) | Cron (UTC) | Tests |
+|---|---|---|---|
+| smoke | 09:00 | `30 3 * * 1-5` | `-m smoke` |
+| sanity | 13:00 | `30 7 * * 1-5` | `-m sanity` |
+| regression | 02:00 | `30 20 * * 0-4` (evening before) | whole suite |
+
+Each run tests Chrome **and** Firefox in parallel. GitHub only fires schedules from the repo's
+**default branch**, so the default branch is set to `develop` (*Settings → General → Default branch*).
+Manual runs: *Actions → E2E Tests → Run workflow*, then pick the suite, an optional marker expression
+(overrides the suite) and the browser.
 
 - **Secrets**: add `EVENTHUB_USERNAME` and `EVENTHUB_PASSWORD` under *Settings → Secrets and variables → Actions*.
   Optional repository variable `BASE_URL`.
-- **Matrix**: scheduled runs use `-m smoke` on Chrome **and** Firefox.
-  Manual runs let you choose the browser and a marker expression (empty = the whole suite).
-- **Reports**: a pass/fail summary on the run page, `html-report-<browser>` artifact (report + JUnit XML),
-  and `failure-artifacts-<browser>` (screenshots + logs) when something fails.
+- **Reports**: a pass/fail summary on the run page, `<suite>-html-report-<browser>` artifact (report + JUnit XML),
+  and `<suite>-failure-artifacts-<browser>` (screenshots + logs) when something fails.
+- **Notes**: GitHub may start scheduled runs a few minutes late at busy times, and it pauses schedules in
+  public repos after 60 days without any commits (re-enable from the Actions tab).
 
 ### Jenkins (auto-created jobs)
+Jenkins runs on an always-on cloud server (see *Jenkins on an always-on server* below), so its cron
+jobs run even when your own computer is off.
+
 Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `eventhub-bdd-<file>`:
 
 - `smoke.groovy` → `eventhub-bdd-smoke`: weekdays at about 09:00, runs `-m smoke` on headless Chrome.
@@ -96,3 +104,40 @@ One-time setup:
 
 The agent needs Python 3 and Chrome (and Firefox/Edge for those browsers). The pipelines put
 `/Library/Frameworks/Python.framework/Versions/3.13/bin` and Homebrew paths on `PATH`; adjust for your agent.
+
+### Jenkins on an always-on server (runs even when your computer is off)
+Jenkins only runs scheduled jobs while the machine it is installed on is switched on, and it does not
+catch up on runs it missed. So Jenkins is hosted on a **Google Cloud** server, paid for by the
+new-customer free trial credit (check the current terms on the Google Cloud free trial page).
+
+1. **Create the server** (*Console → Compute Engine → VM instances → Create instance*):
+   - Machine type **e2-medium** (2 vCPU, 4 GB): headless browsers with 2–3 parallel workers need the memory.
+   - Region close to you, e.g. `asia-south1` (Mumbai).
+   - Boot disk: **Ubuntu 24.04 LTS, x86/64**, 20 GB. Not ARM: Chrome and Edge have no Linux ARM builds.
+   - **Reserve a static external IP** (*VPC network → IP addresses*) so the address survives restarts.
+2. **Open port 8080** (*VPC network → Firewall → Create rule*): ingress, TCP `8080`, source = your own IP
+   (`<your-ip>/32`). SSH works from the console's **SSH** button without opening anything else.
+3. **Install everything** (Java 21, Jenkins LTS, Python 3, Chrome, Firefox, Edge, IST timezone, swap):
+   click **SSH** on the instance, then
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/archyneha/SeleniumPythonPytestBDD/develop/jenkins/server/setup-ubuntu.sh
+   sudo bash setup-ubuntu.sh
+   ```
+4. **Open** `http://<external-ip>:8080`, unlock with `sudo cat /var/lib/jenkins/secrets/initialAdminPassword`,
+   create an admin user, and install the plugins listed in *One-time setup* above.
+5. Do *One-time setup* steps 2–4 (Job DSL security, `eventhub-test-user` credential, seed job), then run the
+   seed job once by hand. From then on everything is driven by cron:
+
+   | Job | Schedule (IST, Mon–Fri) |
+   |---|---|
+   | `eventhub-bdd-seed` | hourly |
+   | `eventhub-bdd-regression` | ~02:00 |
+   | `eventhub-bdd-smoke` | ~09:00 |
+   | `eventhub-bdd-sanity` | ~13:00 |
+
+The cron triggers include `TZ=Asia/Kolkata`, so the times hold whatever the server clock is set to. The
+pipelines need no other changes on Linux: the macOS paths on `PATH` don't exist there and are ignored.
+Stop the Jenkins on your own computer once the server is running, so jobs don't run twice.
+
+**When the free trial ends:** the server stops unless you upgrade the billing account (then e2-medium costs
+roughly $25–30/month). Set a **budget alert** (*Billing → Budgets & alerts*) so there are no surprises.

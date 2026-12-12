@@ -18,7 +18,8 @@ pipeline {
     agent any
 
     triggers {
-        cron('H * * * *') // hourly; H spreads the exact minute
+        cron('''TZ=Asia/Kolkata
+H * * * *''') // hourly; H spreads the exact minute
     }
 
     options {

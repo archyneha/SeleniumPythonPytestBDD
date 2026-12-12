@@ -9,7 +9,9 @@ pipeline {
     agent any
 
     triggers {
-        cron('H 9 * * 1-5') // ~09:00 Mon–Fri; H spreads the exact minute to avoid load spikes
+        // TZ pins the schedule to IST whatever the machine's clock is set to.
+        cron('''TZ=Asia/Kolkata
+H 9 * * 1-5''') // ~09:00 Mon–Fri IST; H spreads the exact minute to avoid load spikes
     }
 
     options {

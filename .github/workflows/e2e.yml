@@ -1,32 +1,42 @@
 name: E2E Tests
 
+# Scheduled test runs in the cloud: they run on GitHub's machines, so they don't need your
+# computer (or a Jenkins server) to be switched on.
+#
+# GitHub cron is in UTC and only fires from the repo's default branch, which is set to develop
+# (Settings -> General -> Default branch). Times below are IST (UTC+05:30).
 on:
-  # Cron only: no push / pull_request triggers. GitHub cron is in UTC and only fires from the
-  # repo's default branch, which is set to develop (Settings -> General -> Default branch).
-  # Scheduled runs therefore use this file from develop and test develop.
   schedule:
-    - cron: '30 6 * * 1-5' # 06:30 UTC, Mon–Fri
-  workflow_dispatch: # manual "Run workflow" button (not automatic)
+    - cron: '30 3 * * 1-5'   # smoke      09:00 IST, Mon–Fri
+    - cron: '30 7 * * 1-5'   # sanity     13:00 IST, Mon–Fri
+    - cron: '30 20 * * 0-4'  # regression 02:00 IST, Mon–Fri (= 20:30 UTC the evening before, Sun–Thu)
+  workflow_dispatch: # manual "Run workflow" button
     inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        options: [smoke, sanity, regression]
+        default: smoke
       markers:
-        description: pytest marker expression (e.g. smoke, "login and not negative"); empty = all
+        description: Optional pytest marker expression; overrides the suite (e.g. "login and not negative")
         required: false
         default: ''
       browser:
-        description: Browser (single run); empty = chrome + firefox matrix
+        description: Browser (single run); empty = chrome + firefox
         type: choice
         options: ['', chrome, firefox]
         default: ''
 
+# One run per suite at a time; a new run of the same suite waits instead of cancelling the current one.
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ github.ref }}-${{ github.event.schedule || inputs.suite }}
+  cancel-in-progress: false
 
 jobs:
   e2e:
     runs-on: ubuntu-latest
     name: e2e (${{ matrix.browser }})
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false # one browser failing shouldn't cancel the other
       matrix:
@@ -35,15 +45,40 @@ jobs:
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: 'true'
-      # Split of work: GitHub Actions = daily cross-browser smoke in the cloud, Jenkins = smoke, sanity, regression.
-      # Scheduled runs use the smoke suite; manual runs use the given expression (empty = all).
-      MARKERS: ${{ github.event_name == 'schedule' && 'smoke' || inputs.markers }}
       # Secrets: Settings -> Secrets and variables -> Actions (never committed).
       EVENTHUB_USERNAME: ${{ secrets.EVENTHUB_USERNAME }}
       EVENTHUB_PASSWORD: ${{ secrets.EVENTHUB_PASSWORD }}
       BASE_URL: ${{ vars.BASE_URL || 'https://eventhub.rahulshettyacademy.com' }}
     steps:
       - uses: actions/checkout@v4
+
+      # Work out which suite this run is: from the cron line that fired, or from the manual inputs.
+      # smoke -> -m smoke, sanity -> -m sanity, regression -> whole suite (no marker).
+      - name: Choose suite
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_SUITE: ${{ inputs.suite }}
+          IN_MARKERS: ${{ inputs.markers }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            case "$SCHEDULE" in
+              '30 3 * * 1-5') SUITE=smoke ;;
+              '30 7 * * 1-5') SUITE=sanity ;;
+              *)              SUITE=regression ;;
+            esac
+          else
+            SUITE="${IN_SUITE:-smoke}"
+          fi
+          case "$SUITE" in
+            smoke)  MARKERS=smoke ;;
+            sanity) MARKERS=sanity ;;
+            *)      MARKERS= ;;
+          esac
+          if [ -n "$IN_MARKERS" ]; then MARKERS="$IN_MARKERS"; fi
+          echo "SUITE=$SUITE"     >> "$GITHUB_ENV"
+          echo "MARKERS=$MARKERS" >> "$GITHUB_ENV"
+          echo "Suite: $SUITE | markers: ${MARKERS:-<all>} | browser: $BROWSER"
 
       - uses: actions/setup-python@v5
         with:
@@ -53,7 +88,7 @@ jobs:
       - run: pip install -r requirements.txt
 
       # ubuntu-latest ships Chrome and Firefox; Selenium Manager resolves the drivers.
-      - name: Run tests (${{ env.BROWSER }} / ${{ env.MARKERS || 'all' }})
+      - name: Run ${{ env.SUITE }} tests (${{ env.BROWSER }} / ${{ env.MARKERS || 'all' }})
         run: |
           pytest --headless --browser "$BROWSER" ${MARKERS:+-m "$MARKERS"} \
                  -n auto --reruns 1 --reruns-delay 2 \
@@ -70,7 +105,7 @@ jobs:
           s = ET.parse(p).getroot()
           s = s if s.tag == "testsuite" else s.find("testsuite")
           t, f, e, k = (int(s.get(a, 0)) for a in ("tests", "failures", "errors", "skipped"))
-          print(f"### ${{ matrix.browser }}: {t - f - e - k} passed, {f} failed, {e} errors, {k} skipped")
+          print(f"### ${{ env.SUITE }} on ${{ matrix.browser }}: {t - f - e - k} passed, {f} failed, {e} errors, {k} skipped")
           for c in s.iter("testcase"):
               if c.find("failure") is not None or c.find("error") is not None:
                   print(f"- :x: `{c.get('classname')}::{c.get('name')}`")
@@ -80,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: html-report-${{ matrix.browser }}
+          name: ${{ env.SUITE }}-html-report-${{ matrix.browser }}
           path: |
             reports/report.html
             reports/junit.xml
@@ -90,7 +125,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: failure-artifacts-${{ matrix.browser }}
+          name: ${{ env.SUITE }}-failure-artifacts-${{ matrix.browser }}
           path: |
             reports/screenshots
             logs
