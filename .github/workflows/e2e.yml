@@ -121,6 +121,26 @@ jobs:
             reports/junit.xml
           retention-days: 14
 
+      # Allure: turn the raw results into one self-contained index.html (open it straight from the
+      # downloaded artifact). The Allure CLI needs Java, which ubuntu-latest already has.
+      - name: Generate Allure report
+        if: always()
+        run: |
+          if [ -d reports/allure-results ]; then
+            npx --yes allure-commandline generate reports/allure-results \
+                --single-file --clean -o reports/allure-report
+          fi
+
+      - name: Upload Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SUITE }}-allure-report-${{ matrix.browser }}
+          path: |
+            reports/allure-report
+            reports/allure-results
+          retention-days: 14
+
       - name: Upload screenshots & logs
         if: failure()
         uses: actions/upload-artifact@v4

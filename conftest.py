@@ -2,6 +2,7 @@
 import os
 from datetime import datetime
 
+import allure
 import pytest
 
 from config import settings
@@ -19,6 +20,20 @@ def pytest_addoption(parser):
                      help="chrome | firefox | edge (default from .env)")
     parser.addoption("--headless", action="store_true", default=settings.HEADLESS,
                      help="run the browser headless")
+
+
+# Predefined pytest hook: runs once at the end of the run. Writes environment.properties into
+# the Allure results folder so the report's "Environment" panel shows browser and URL.
+# Skipped on xdist workers (gw0, gw1, ...) so only the main process writes it.
+def pytest_sessionfinish(session):
+    alluredir = session.config.getoption("--alluredir", default=None)
+    if not alluredir or os.getenv("PYTEST_XDIST_WORKER"):
+        return
+    os.makedirs(alluredir, exist_ok=True)
+    with open(os.path.join(alluredir, "environment.properties"), "w") as f:
+        f.write(f"Browser={session.config.getoption('--browser')}\n"
+                f"Headless={session.config.getoption('--headless')}\n"
+                f"Base.URL={settings.BASE_URL}\n")
 
 
 # Custom fixture (session scope): runs once per test run, the first time a step asks for
@@ -79,6 +94,11 @@ def pytest_bdd_step_error(request, feature, scenario, step, step_func, step_func
     if path:
         log.info("Screenshot saved: %s", path)
         print(f"\nStep failed: '{step.name}' — screenshot: {path}")
+        # Same screenshot plus the page URL, attached to the failed scenario in the Allure report.
+        allure.attach.file(str(path), name="Failure screenshot",
+                           attachment_type=allure.attachment_type.PNG)
+        allure.attach(request.node._driver.current_url, name="Page URL",
+                      attachment_type=allure.attachment_type.URI_LIST)
 
 
 # Predefined pytest hook: called for each test phase (setup, call, teardown) to build its report.

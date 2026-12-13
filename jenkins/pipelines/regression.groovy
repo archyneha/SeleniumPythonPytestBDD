@@ -84,11 +84,13 @@ H 2 * * 1-5''') // ~02:00 Mon–Fri IST; H spreads the exact minute to avoid loa
     post {
         always {
             junit testResults: 'reports/junit.xml', allowEmptyResults: true
+            // Allure Jenkins plugin: adds an "Allure Report" link to the build page.
+            allure results: [[path: 'reports/allure-results']]
             archiveArtifacts artifacts: 'reports/report.html, reports/junit.xml', allowEmptyArchive: true
             archiveArtifacts artifacts: 'reports/screenshots/**, logs/**', allowEmptyArchive: true
         }
         failure {
-            echo "Regression failed on ${env.BROWSER}. Check Test Results, report.html and screenshots."
+            echo "Regression failed on ${env.BROWSER}. Check Test Results, the Allure Report, report.html and screenshots."
         }
     }
 }

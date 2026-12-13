@@ -28,6 +28,15 @@ The HTML report still collects every worker's results into `reports/report.html`
 tagged with the worker id (`gw0`, `gw1`, ... or `main` for serial runs), and screenshot names include it too.
 HTML report: `reports/report.html` (failure screenshots embedded). Step-failure screenshots: `reports/screenshots/`.
 
+Allure report (via `allure-pytest-bdd`): every run writes raw results to `reports/allure-results/`
+(cleared at the start of each run). Failed scenarios get the screenshot and page URL attached, and the
+Environment panel shows browser / headless / base URL. To view it you need the Allure CLI
+(`brew install allure`, needs Java):
+```bash
+allure serve reports/allure-results                                   # build + open in the browser
+allure generate reports/allure-results --single-file --clean -o reports/allure-report   # one index.html
+```
+
 Logs: every click and scenario start/end is logged to the console and appended to `logs/test_execution.log` (level via `LOG_LEVEL` in `.env`, default `INFO`). pytest captures console output; add `-s` to see it live.
 
 ## Test data (data-driven)
@@ -77,6 +86,7 @@ Manual runs: *Actions → E2E Tests → Run workflow*, then pick the suite, an o
 - **Secrets**: add `EVENTHUB_USERNAME` and `EVENTHUB_PASSWORD` under *Settings → Secrets and variables → Actions*.
   Optional repository variable `BASE_URL`.
 - **Reports**: a pass/fail summary on the run page, `<suite>-html-report-<browser>` artifact (report + JUnit XML),
+  `<suite>-allure-report-<browser>` (single-file Allure `index.html` + raw results),
   and `<suite>-failure-artifacts-<browser>` (screenshots + logs) when something fails.
 - **Notes**: GitHub may start scheduled runs a few minutes late at busy times, and it pauses schedules in
   public repos after 60 days without any commits (re-enable from the Actions tab).
@@ -93,7 +103,8 @@ Each `*.groovy` file in `jenkins/pipelines/` becomes a Pipeline job named `event
 - `regression.groovy` → `eventhub-bdd-regression`: weekdays at about 02:00, with parameters `BROWSER`,
   `MARKERS`, `WORKERS`, `RERUNS` and `BASE_URL`.
 
-Each build publishes **Test Results** (JUnit: per-scenario results and trend graph) and archives
+Each build publishes **Test Results** (JUnit: per-scenario results and trend graph), an **Allure Report**
+link (needs the *Allure* Jenkins plugin and an Allure Commandline tool under *Manage Jenkins → Tools*), and archives
 `report.html`, `junit.xml`, `screenshots/` and `logs/` as build artifacts.
 
 The **seed job** (`jenkins/seed/Jenkinsfile` + `jenkins/seed/jobs.groovy`) runs hourly (cron) and keeps
