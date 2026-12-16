@@ -1,4 +1,8 @@
-"""Global fixtures and hooks: browser lifecycle, CLI options, screenshots on failure."""
+"""Global fixtures and hooks: browser lifecycle, CLI options, screenshots on failure.
+
+Hooks and fixtures are listed in the order they run. Fixtures are created when a step first
+asks for them, so they sit between the scenario's start and end hooks.
+"""
 import os
 from datetime import datetime
 
@@ -22,18 +26,28 @@ def pytest_addoption(parser):
                      help="run the browser headless")
 
 
-# Predefined pytest hook: runs once at the end of the run. Writes environment.properties into
-# the Allure results folder so the report's "Environment" panel shows browser and URL.
-# Skipped on xdist workers (gw0, gw1, ...) so only the main process writes it.
-def pytest_sessionfinish(session):
-    alluredir = session.config.getoption("--alluredir", default=None)
-    if not alluredir or os.getenv("PYTEST_XDIST_WORKER"):
-        return
-    os.makedirs(alluredir, exist_ok=True)
-    with open(os.path.join(alluredir, "environment.properties"), "w") as f:
-        f.write(f"Browser={session.config.getoption('--browser')}\n"
-                f"Headless={session.config.getoption('--headless')}\n"
-                f"Base.URL={settings.BASE_URL}\n")
+# Predefined pytest hook: runs once at startup, after conftest is imported. Routes our
+# console logs through pytest's logging plugin (live logs, "Captured log", caplog).
+def pytest_configure(config):
+    LogManager().use_pytest_logging()
+
+
+# Predefined pytest-bdd hook: runs before the first step; marks the scenario start in the log.
+def pytest_bdd_before_scenario(request, feature, scenario):
+    log.info("===== START scenario: %s (feature: %s) =====", scenario.name, feature.name)
+
+
+# Custom fixture (function scope, the default): every scenario gets a fresh browser.
+# `request` is a predefined pytest fixture giving access to CLI options (request.config)
+# and the current test item (request.node).
+# Code before `yield` is setup (open the browser); code after `yield` is teardown (close it).
+@pytest.fixture
+def driver(request):
+    drv = create_driver(request.config.getoption("--browser"),
+                        request.config.getoption("--headless"))
+    request.node._driver = drv  # hooks can't take fixtures, so they read the driver from here
+    yield drv
+    drv.quit()
 
 
 # Custom fixture (session scope): runs once per test run, the first time a step asks for
@@ -52,19 +66,6 @@ def test_data():
     return load_json("test_data")
 
 
-# Custom fixture (function scope, the default): every scenario gets a fresh browser.
-# `request` is a predefined pytest fixture giving access to CLI options (request.config)
-# and the current test item (request.node).
-# Code before `yield` is setup (open the browser); code after `yield` is teardown (close it).
-@pytest.fixture
-def driver(request):
-    drv = create_driver(request.config.getoption("--browser"),
-                        request.config.getoption("--headless"))
-    request.node._driver = drv  # hooks can't take fixtures, so they read the driver from here
-    yield drv
-    drv.quit()
-
-
 def _save_screenshot(item, label: str):
     drv = getattr(item, "_driver", None)
     if drv is None:
@@ -75,15 +76,6 @@ def _save_screenshot(item, label: str):
     path = settings.SCREENSHOT_DIR / "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
     drv.save_screenshot(str(path))
     return path
-
-
-# Predefined pytest-bdd hooks: mark where each scenario starts and ends in the log.
-def pytest_bdd_before_scenario(request, feature, scenario):
-    log.info("===== START scenario: %s (feature: %s) =====", scenario.name, feature.name)
-
-
-def pytest_bdd_after_scenario(request, feature, scenario):
-    log.info("===== END scenario: %s =====", scenario.name)
 
 
 # Predefined pytest-bdd hook: called automatically when a Given/When/Then step raises
@@ -101,6 +93,11 @@ def pytest_bdd_step_error(request, feature, scenario, step, step_func, step_func
                       attachment_type=allure.attachment_type.URI_LIST)
 
 
+# Predefined pytest-bdd hook: runs after the last step, pass or fail; marks the scenario end.
+def pytest_bdd_after_scenario(request, feature, scenario):
+    log.info("===== END scenario: %s =====", scenario.name)
+
+
 # Predefined pytest hook: called for each test phase (setup, call, teardown) to build its report.
 # hookwrapper=True runs this around pytest's own hook; after `yield` the report is ready, and on
 # a failed "call" phase we attach a screenshot and the current URL to the pytest-html report.
@@ -116,3 +113,17 @@ def pytest_runtest_makereport(item, call):
             extras.append(html.extras.image(drv.get_screenshot_as_base64(), "Failure screenshot"))
             extras.append(html.extras.url(drv.current_url))
             report.extras = extras
+
+
+# Predefined pytest hook: runs once at the end of the run. Writes environment.properties into
+# the Allure results folder so the report's "Environment" panel shows browser and URL.
+# Skipped on xdist workers (gw0, gw1, ...) so only the main process writes it.
+def pytest_sessionfinish(session):
+    alluredir = session.config.getoption("--alluredir", default=None)
+    if not alluredir or os.getenv("PYTEST_XDIST_WORKER"):
+        return
+    os.makedirs(alluredir, exist_ok=True)
+    with open(os.path.join(alluredir, "environment.properties"), "w") as f:
+        f.write(f"Browser={session.config.getoption('--browser')}\n"
+                f"Headless={session.config.getoption('--headless')}\n"
+                f"Base.URL={settings.BASE_URL}\n")

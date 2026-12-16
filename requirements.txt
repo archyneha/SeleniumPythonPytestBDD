@@ -6,3 +6,4 @@ allure-pytest-bdd>=2.15
 pytest-xdist>=3.5
 python-dotenv>=1.0
 pytest-rerunfailures>=14.0
+pytest-timeout>=2.3

@@ -9,7 +9,7 @@ class Header(BasePage):
     # ---------- private locators ----------
     __NAV_HOME = (By.CSS_SELECTOR, "[data-testid='nav-home']")
     __NAV_EVENTS = (By.CSS_SELECTOR, "[data-testid='nav-events']")
-    __NAV_BOOKINGS = (By.CSS_SELECTOR, "[data-testid='nav-bookings']")
+    __NAV_BOOKINGS = (By.CSS_SELECTOR, "[data-testid='nav-bookingss']")
     __USER_EMAIL = (By.CSS_SELECTOR, "[data-testid='user-email-display']")
     __LOGOUT_BUTTON = (By.CSS_SELECTOR, "[data-testid='logout-btn']")
 

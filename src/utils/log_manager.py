@@ -11,6 +11,9 @@ Usage:
 
 LogManager() always returns the same instance, and its handlers are attached only
 once, so calling it from many modules never duplicates log lines.
+
+Under pytest, conftest calls use_pytest_logging(): console output then goes through
+pytest's logging plugin (live logs, "Captured log" on failure, caplog) instead.
 """
 import logging
 import os
@@ -81,6 +84,18 @@ class LogManager:
 
         self._root.addHandler(console)
         self._root.addHandler(file_handler)
+        self._console = console
+
+    def use_pytest_logging(self):
+        """Hand console output over to pytest's logging plugin (called from conftest).
+
+        Removes our own console handler and lets records propagate to the root logger,
+        where pytest's handlers pick them up: live logs (log_cli), the "Captured log"
+        section of failure reports, and the caplog fixture. The file handler stays, so
+        logs/test_execution.log is written exactly as before. Safe to call more than once.
+        """
+        self._root.removeHandler(self._console)
+        self._root.propagate = True
 
     def logger(self, name: str | None = None) -> logging.Logger:
         """Child logger under 'eventhub' so it shares the console and file handlers."""
